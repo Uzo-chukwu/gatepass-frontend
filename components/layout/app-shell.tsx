@@ -22,11 +22,13 @@ export function AppShell({
   nav,
   children,
   compact = false,
+  headerAddon,
 }: {
   role: Role;
   nav: NavItem[];
   children: React.ReactNode;
   compact?: boolean;
+  headerAddon?: React.ReactNode;
 }) {
   const { user, loading, logout } = useAuth(role);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -89,7 +91,8 @@ export function AppShell({
               <Menu className="h-4 w-4" />
             </Button>
             <div className="hidden text-sm text-muted-foreground md:block">{role.charAt(0) + role.slice(1).toLowerCase()} workspace</div>
-            <div className="ml-auto flex items-center gap-2">
+            {headerAddon ? <div className="ml-auto hidden min-w-0 md:block">{headerAddon}</div> : null}
+            <div className={cn("flex items-center gap-2", !headerAddon && "ml-auto")}>
               <ThemeToggle />
               <div className="hidden items-center gap-3 rounded-full border bg-card px-3 py-1.5 md:flex">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
@@ -105,6 +108,7 @@ export function AppShell({
               </Button>
             </div>
           </div>
+          {headerAddon ? <div className="border-t px-4 py-2 md:hidden">{headerAddon}</div> : null}
         </header>
         <main className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6">{children}</main>
       </div>

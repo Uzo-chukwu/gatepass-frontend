@@ -7,6 +7,8 @@ export const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+export const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+
 api.interceptors.request.use((config) => {
   const token = getToken();
   if (token) {
@@ -30,7 +32,7 @@ api.interceptors.response.use(
 
 export function getErrorMessage(error: unknown) {
   if (axios.isAxiosError<ApiErrorBody>(error)) {
-    if (!error.response) return "Unable to connect to server.";
+    if (!error.response) return `Unable to connect to server at ${apiBaseUrl}. Make sure the backend is running.`;
     if (error.response.status === 429) return "Too many OTP attempts. Please wait and try again.";
     const message = error.response.data?.message;
     if (Array.isArray(message)) return message.join(" ");

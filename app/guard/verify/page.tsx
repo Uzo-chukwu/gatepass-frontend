@@ -7,16 +7,17 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { ErrorState } from "@/components/shared/error-state";
+import { EmptyState } from "@/components/shared/empty-state";
+import { GuardGateDialog } from "@/components/layout/guard-gate-selector";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/api/client";
-import { gateApi, gatesApi } from "@/lib/api/endpoints";
+import { gateApi } from "@/lib/api/endpoints";
 import { formatDateTime, formatHouse } from "@/lib/utils";
-import { useAsyncData } from "@/hooks/use-async-data";
+import { useGuardGate } from "@/hooks/use-guard-gate";
 import { otpSchema } from "@/schemas/forms";
 import type { VisitorInvite } from "@/types/api";
 
@@ -24,10 +25,10 @@ type OtpValues = z.infer<typeof otpSchema>;
 
 export default function GuardVerifyPage() {
   const [verified, setVerified] = useState<VisitorInvite | null>(null);
-  const [gateId, setGateId] = useState("");
   const [checkInBusy, setCheckInBusy] = useState(false);
+  const [gateDialogOpen, setGateDialogOpen] = useState(false);
   const form = useForm<OtpValues>({ resolver: zodResolver(otpSchema), defaultValues: { otp: "" } });
-  const gates = useAsyncData(() => gatesApi.list({ page: 1, limit: 100, isActive: true }), []);
+  const { gates, selectedGate, loading: gatesLoading, error: gatesError } = useGuardGate();
 
   async function verify(values: OtpValues) {
     setVerified(null);
@@ -42,16 +43,16 @@ export default function GuardVerifyPage() {
 
   async function checkIn() {
     const otp = form.getValues("otp");
-    if (!gateId) {
-      toast.error("Select or enter the gate ID before check-in.");
+    if (!selectedGate) {
+      toast.error("Select your current gate before check-in.");
+      setGateDialogOpen(true);
       return;
     }
     setCheckInBusy(true);
     try {
-      await gateApi.checkIn({ otp, gateId });
+      await gateApi.checkIn({ otp, gateId: selectedGate.gateId });
       toast.success("Visitor checked in");
       form.reset({ otp: "" });
-      setGateId("");
       setVerified(null);
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -97,26 +98,20 @@ export default function GuardVerifyPage() {
               <Info label="Valid from" value={formatDateTime(verified.validFrom)} />
               <Info label="Valid until" value={formatDateTime(verified.validUntil)} />
             </div>
-            <div className="space-y-2">
-              <Label>Gate</Label>
-              {gates.data?.items.length ? (
-                <Select value={gateId} onValueChange={setGateId}>
-                  <SelectTrigger className="h-12"><SelectValue placeholder="Select active gate" /></SelectTrigger>
-                  <SelectContent>{gates.data.items.map((gate) => <SelectItem key={gate.id} value={gate.id}>{gate.name}</SelectItem>)}</SelectContent>
-                </Select>
-              ) : (
-                <>
-                  {gates.error ? <ErrorState message={`${gates.error} Enter the gate ID manually if your admin provided one.`} /> : null}
-                  <Input value={gateId} onChange={(event) => setGateId(event.target.value)} placeholder="Gate ID" />
-                </>
-              )}
-            </div>
-            <Button className="h-14 w-full text-lg" onClick={checkIn} disabled={checkInBusy}>
+            <GateCheckInState
+              loading={gatesLoading}
+              error={gatesError}
+              gateCount={gates.length}
+              gateName={selectedGate?.gateName}
+              onChangeGate={() => setGateDialogOpen(true)}
+            />
+            <Button className="h-14 w-full text-lg" onClick={checkIn} disabled={checkInBusy || gatesLoading || !selectedGate}>
               <LogIn className="h-5 w-5" /> {checkInBusy ? "Checking in..." : "Check In Visitor"}
             </Button>
           </CardContent>
         </Card>
       ) : null}
+      <GuardGateDialog open={gateDialogOpen} onOpenChange={setGateDialogOpen} />
     </div>
   );
 }
@@ -126,6 +121,44 @@ function Info({ label, value }: { label: string; value: string }) {
     <div className="rounded-lg border bg-secondary/50 p-3">
       <div className="text-xs font-medium uppercase text-muted-foreground">{label}</div>
       <div className="mt-1 font-semibold">{value}</div>
+    </div>
+  );
+}
+
+function GateCheckInState({
+  loading,
+  error,
+  gateCount,
+  gateName,
+  onChangeGate,
+}: {
+  loading: boolean;
+  error: string | null;
+  gateCount: number;
+  gateName?: string;
+  onChangeGate: () => void;
+}) {
+  if (loading) {
+    return <Info label="Current gate" value="Loading gates..." />;
+  }
+
+  if (error) {
+    return <ErrorState message={error} />;
+  }
+
+  if (gateCount === 0) {
+    return <EmptyState title="No active gates available. Ask an admin to create a gate." />;
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border bg-secondary/50 p-4 md:flex-row md:items-center md:justify-between">
+      <div>
+        <div className="text-xs font-medium uppercase text-muted-foreground">Current gate</div>
+        <div className="mt-1 text-xl font-bold">{gateName ?? "Not selected"}</div>
+      </div>
+      <Button type="button" variant="outline" onClick={onChangeGate}>
+        {gateName ? "Change Gate" : "Select Gate"}
+      </Button>
     </div>
   );
 }
